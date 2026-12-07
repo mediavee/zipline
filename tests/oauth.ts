@@ -1,11 +1,38 @@
 import assert from 'assert/strict';
 import { test } from 'node:test';
+import { readEnv } from '@/lib/config/read/env';
 import { config } from '@/lib/tests/support';
 import { encrypt } from '@/lib/crypto';
 import { generatePKCEChallenge, generatePKCEVerifier } from '@/lib/oauth/pkce';
+import { oidcAuthorizeURL } from '@/lib/oauth/providers';
 
 const { encryptOAuthState, decryptOAuthState, parseOAuthState, generateOAuthState } =
   await import('@/lib/oauth/state');
+
+test('OIDC authorization uses the configured scope and keeps the default when omitted', (t) => {
+  const previousScope = process.env.OAUTH_OIDC_SCOPE;
+  t.after(() => {
+    if (previousScope === undefined) delete process.env.OAUTH_OIDC_SCOPE;
+    else process.env.OAUTH_OIDC_SCOPE = previousScope;
+  });
+  process.env.OAUTH_OIDC_SCOPE = 'openid email profile';
+
+  const options = {
+    clientId: 'test-client',
+    origin: 'https://zipline.example',
+    authorizeUrl: 'https://idp.example/authorize',
+  };
+  const scope = readEnv().env['oauth.oidc.scope'];
+
+  assert.equal(
+    new URL(oidcAuthorizeURL({ ...options, scope })).searchParams.get('scope'),
+    'openid email profile',
+  );
+  assert.equal(
+    new URL(oidcAuthorizeURL(options)).searchParams.get('scope'),
+    'openid email profile offline_access',
+  );
+});
 
 test('OAuth state round trips both modes and URL-encoded state', () => {
   for (const mode of ['default', 'link'] as const) {
